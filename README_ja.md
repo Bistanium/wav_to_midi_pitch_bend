@@ -35,7 +35,7 @@
 
 ### 軽量化したい場合
 再生時の負荷を軽減したい場合は次のように変更してください。
-- `minimum_velocity = 2` を `minimum_velocity = 8` に変更します。
+- `minimum_velocity = 4` を `minimum_velocity = 8` に変更します。
 - `similar_velocity_threshold = 4` を `similar_velocity_threshold = 8` に変更します。
 > これらの値は好みに合わせて調整してください。ただし、値を大きくすると音質の低下を感じるかもしれません。
 
