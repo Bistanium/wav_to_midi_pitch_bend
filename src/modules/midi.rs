@@ -143,32 +143,33 @@ impl Midi {
                 self.push("pitchwheel", ch, 0, 0, 0);
             }
             for j in start_note..end_note {
-                let idx = i * (end_note - start_note) + j - start_note;
+                let note_idx = j - start_note;
+                let prev_idx = track.idx(frame - 1, i, note_idx);
+                let curr_idx = track.idx(frame, i, note_idx);
 
-                let before_velocity = track.temp_track[frame - 1][idx];
-                let before_velocity = before_velocity.round() as u32;
+                let prev_velocity = track.notes_velocity[prev_idx];
+                let prev_velocity = prev_velocity.round() as u32;
 
-                let current_velocity =
-                    (track.temp_track[frame][idx] * gain).sqrt() * self.normalize;
+                let curr_velocity = (track.notes_velocity[curr_idx] * gain).sqrt() * self.normalize;
                 // 次のフレームで流用するので更新しておく
-                track.temp_track[frame][idx] = current_velocity;
-                let current_velocity = current_velocity.round() as u32;
+                track.notes_velocity[curr_idx] = curr_velocity;
+                let curr_velocity = curr_velocity.round() as u32;
 
-                if before_velocity <= min_velocity {
-                    if min_velocity < current_velocity {
-                        self.push("note_on", ch, j, current_velocity, 0);
+                if prev_velocity <= min_velocity {
+                    if min_velocity < curr_velocity {
+                        self.push("note_on", ch, j, curr_velocity, 0);
                     }
                 } else {
                     // 差の絶対値がしきい値以下
                     let is_within_range =
-                        current_velocity.abs_diff(before_velocity) <= similar_velocity_threshold;
+                        curr_velocity.abs_diff(prev_velocity) <= similar_velocity_threshold;
 
-                    if is_within_range && min_velocity < current_velocity {
-                        track.temp_track[frame][idx] = track.temp_track[frame - 1][idx];
+                    if is_within_range && min_velocity < curr_velocity {
+                        track.notes_velocity[curr_idx] = track.notes_velocity[prev_idx];
                     } else {
                         self.push("note_off", ch, j, 0, 0);
-                        if min_velocity < current_velocity {
-                            self.push("note_on", ch, j, current_velocity, 0);
+                        if min_velocity < curr_velocity {
+                            self.push("note_on", ch, j, curr_velocity, 0);
                         }
                     }
                 }
@@ -181,12 +182,12 @@ impl Midi {
         }
     }
 
-    pub fn normalize_velocity(&mut self, track: &mut [Track; 4], segments_data_range: usize) {
+    pub fn normalize_velocity(&mut self, tracks: &mut [Track; 4], segments_data_range: usize) {
         // それぞれから最大値を得る
-        let max_velocity = get_max_velocity(&track[0])
-            .max(get_max_velocity(&track[1]))
-            .max(get_max_velocity(&track[2]))
-            .max(get_max_velocity(&track[3]));
+        let max_velocity = get_max_velocity(&tracks[0])
+            .max(get_max_velocity(&tracks[1]))
+            .max(get_max_velocity(&tracks[2]))
+            .max(get_max_velocity(&tracks[3]));
 
         // 正規化係数
         self.normalize = 127.0 / max_velocity.sqrt();
@@ -195,26 +196,25 @@ impl Midi {
         for i in 8..segments_data_range {
             if i % 8 == 0 {
                 let j = i / 8;
-                self.manage_notes(&mut track[0], j, false, false);
+                self.manage_notes(&mut tracks[0], j, false, false);
             }
             if i % 4 == 0 {
                 let j = i / 4;
-                self.manage_notes(&mut track[1], j, false, false);
+                self.manage_notes(&mut tracks[1], j, false, false);
             }
             if i % 2 == 0 {
                 let j = i / 2;
-                self.manage_notes(&mut track[2], j, true, false);
+                self.manage_notes(&mut tracks[2], j, true, false);
             }
-            self.manage_notes(&mut track[3], i, false, true);
+            self.manage_notes(&mut tracks[3], i, false, true);
         }
     }
 }
 
 fn get_max_velocity(track: &Track) -> f64 {
     track
-        .temp_track
+        .notes_velocity
         .iter()
-        .flatten()
         .copied()
         .max_by(|a, b| a.total_cmp(b))
         .unwrap_or(1.0)

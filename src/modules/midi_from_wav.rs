@@ -12,7 +12,7 @@ use super::resampling::resampling_n;
 use super::settings::Settings;
 
 pub struct Track {
-    pub temp_track: Vec<Vec<f64>>,
+    pub notes_velocity: Vec<f64>,
     pub start_note: usize,
     pub end_note: usize,
     number_of_tracks: usize,
@@ -27,11 +27,15 @@ impl Track {
     ) -> Self {
         let notes_range = end_note - start_note;
         Self {
-            temp_track: vec![vec![0.0; number_of_tracks * notes_range]; segments_data_range],
+            notes_velocity: vec![0.0; segments_data_range * number_of_tracks * notes_range],
             start_note,
             end_note,
             number_of_tracks,
         }
+    }
+
+    pub fn idx(&self, i: usize, j: usize, k: usize) -> usize {
+        (i * self.number_of_tracks + j) * (self.end_note - self.start_note) + k
     }
 
     fn write_volume(&mut self, note_value: f64, volume_value: f64, frame: usize) {
@@ -39,10 +43,11 @@ impl Track {
         // 範囲外のノートは納められないので除外する
         if (self.start_note..self.end_note).contains(&round_note) {
             let decimal = note_value.fract();
-            let track = (decimal * self.number_of_tracks as f64).round() as usize;
-            let idx = track * (self.end_note - self.start_note) + round_note - self.start_note;
+            let track_idx = (decimal * self.number_of_tracks as f64).round() as usize;
+            let note_idx = round_note - self.start_note;
+            let idx = self.idx(frame, track_idx, note_idx);
             // 同じ音階に複数回書き込まれたときはそのまま加算する
-            self.temp_track[frame][idx] += volume_value;
+            self.notes_velocity[idx] += volume_value;
         }
     }
 }
