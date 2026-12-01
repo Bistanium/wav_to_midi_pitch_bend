@@ -128,13 +128,7 @@ impl Midi {
         self.tracks[i].push(event);
     }
 
-    fn manage_notes(
-        &mut self,
-        track: &mut Track,
-        frame: usize,
-        append_pitch_bend: bool,
-        next_time: bool,
-    ) {
+    fn manage_notes(&mut self, track: &mut Track, frame: usize, push_pb: bool, next_time: bool) {
         let min_velocity = self.settings.minimum_velocity as u32;
         let similar_velocity_threshold = self.settings.similar_velocity_threshold as u32;
         let disable_pitch_bend = self.settings.disable_pitch_bend;
@@ -145,7 +139,7 @@ impl Midi {
 
         for i in 0..self.number_of_tracks {
             let ch: usize = if i < 9 { i } else { i + 1 };
-            if append_pitch_bend && !disable_pitch_bend {
+            if push_pb && !disable_pitch_bend {
                 self.push("pitchwheel", ch, 0, 0, 0);
             }
             for j in start_note..end_note {
@@ -155,14 +149,12 @@ impl Midi {
                 let before_velocity = before_velocity.round() as u32;
 
                 let current_velocity =
-                    (track.temp_track[frame][idx] * self.normalize * gain).sqrt();
+                    (track.temp_track[frame][idx] * gain).sqrt() * self.normalize;
                 // 次のフレームで流用するので更新しておく
                 track.temp_track[frame][idx] = current_velocity;
                 let current_velocity = current_velocity.round() as u32;
 
-                // 前回音がなかったとき
-                if before_velocity == 0 {
-                    // 今回は音があったとき
+                if before_velocity <= min_velocity {
                     if min_velocity < current_velocity {
                         self.push("note_on", ch, j, current_velocity, 0);
                     }
@@ -170,6 +162,7 @@ impl Midi {
                     // 差の絶対値がしきい値以下
                     let is_within_range =
                         current_velocity.abs_diff(before_velocity) <= similar_velocity_threshold;
+
                     if is_within_range && min_velocity < current_velocity {
                         track.temp_track[frame][idx] = track.temp_track[frame - 1][idx];
                     } else {
@@ -181,13 +174,14 @@ impl Midi {
                 }
             }
 
+            // 使わない0番目のノートで時間を進めている
             if next_time {
                 self.push("note_off", ch, 0, 0, self.time);
             }
         }
     }
 
-    pub fn normalize_velocity(&mut self, track: &mut [Track], segments_data_range: usize) {
+    pub fn normalize_velocity(&mut self, track: &mut [Track; 4], segments_data_range: usize) {
         // それぞれから最大値を得る
         let max_velocity = get_max_velocity(&track[0])
             .max(get_max_velocity(&track[1]))
@@ -195,7 +189,7 @@ impl Midi {
             .max(get_max_velocity(&track[3]));
 
         // 正規化係数
-        self.normalize = 127.0 * 127.0 / max_velocity;
+        self.normalize = 127.0 / max_velocity.sqrt();
 
         // Velocity変化等考慮してMIDIへ書き込む
         for i in 8..segments_data_range {
@@ -230,11 +224,10 @@ fn generate_bend_values(nums: usize) -> Vec<i16> {
     assert!(nums > 0);
 
     let half = nums / 2;
+    let step = 2048.0 / half as f64;
 
-    let positive_values = (0..half).map(|i| (i as f64 * 2048.0 / half as f64).round() as i16);
-
-    let negative_values =
-        (0..half).map(|i| (i as f64 * 2048.0 / half as f64).round() as i16 - 2048);
+    let positive_values = (0..half).map(|i| (i as f64 * step).round() as i16);
+    let negative_values = (0..half).map(|i| (i as f64 * step).round() as i16 - 2048);
 
     positive_values.chain(negative_values).collect()
 }
