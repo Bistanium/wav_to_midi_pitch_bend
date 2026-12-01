@@ -34,7 +34,6 @@ impl Track {
         }
     }
 
-    // ピッチベンド込みの音階とその音量をcurrent_volume_listに書き込む
     fn write_volume(&mut self, note_value: f64, volume_value: f64, frame: usize) {
         let round_note = note_value.round() as usize;
         // 範囲外のノートは納められないので除外する
@@ -121,10 +120,8 @@ impl Fft2midi {
             .iter()
             .zip(delta_phi)
             .map(|(o, d)| o + d / delta_t);
-        // 真のビンを得る
-        let f_bin = true_omega.map(|x| x * self.win_size as f64 / (2.0 * PI));
-        // ビンを周波数に変換
-        let frequency = f_bin.map(|x| x / self.win_size as f64 * self.sr as f64);
+        // 周波数を得る
+        let frequency = true_omega.map(|x| x * self.sr as f64 / (2.0 * PI));
 
         // -inf回避
         for (t, f) in self.truth_frequency.iter_mut().zip(frequency) {
@@ -132,15 +129,18 @@ impl Fft2midi {
         }
     }
 
-    pub fn convert(&mut self, track: &mut Track, fft: &[Complex<f64>], frame: usize) {
-        const LOG2_440_TIMES_12_MINUS_69: f64 = 36.37631656229591524883618971458; // 12*log2(440)-69
+    pub fn convert(&mut self, track: &mut Track, spec: &[Complex<f64>], frame: usize) {
+        // 12.0 * log2(440.0) - 69.0
+        const LOG2_440_TIMES_12_MINUS_69: f64 = 36.37631656229591524883618971458;
+
+        let number_of_tracks = track.number_of_tracks as f64;
+        let win_size = self.win_size as f64;
 
         let mut before_note = 0.0;
         let mut sum_volume = 0.0;
-        let number_of_tracks = track.number_of_tracks as f64;
         let threshold = 1.0 / (2.0 * number_of_tracks);
 
-        to_mag_phase(fft, &mut self.mag, &mut self.phase);
+        to_mag_phase(spec, &mut self.mag, &mut self.phase);
 
         // 位相差から正確な周波数を推定する
         self.estimate_frequency();
@@ -160,7 +160,7 @@ impl Fft2midi {
                 .iter()
                 .fold(0.0, |volume, x| volume + x);
             // 窓サイズによる音量の違いを統一する
-            let volume = volume / self.win_size as f64;
+            let volume = volume / win_size;
 
             // ノート番号計算
             let note = 12.0 * self.truth_frequency[*peak_index].log2() - LOG2_440_TIMES_12_MINUS_69;
@@ -340,27 +340,27 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
             if i % 8 == 0 {
                 let j = i / 8;
                 let seg = split[0].audio_split(&resampled_data[0], j);
-                let fft_seg = fft[0].fft(seg);
-                fft2midi[0].convert(&mut tracks[0], fft_seg, j);
+                let spec_seg = fft[0].fft(seg);
+                fft2midi[0].convert(&mut tracks[0], spec_seg, j);
             }
 
             if i % 4 == 0 {
                 let j = i / 4;
                 let seg = split[1].audio_split(&resampled_data[1], j);
-                let fft_seg = fft[1].fft(seg);
-                fft2midi[1].convert(&mut tracks[1], fft_seg, j);
+                let spec_seg = fft[1].fft(seg);
+                fft2midi[1].convert(&mut tracks[1], spec_seg, j);
             }
 
             if i % 2 == 0 {
                 let j = i / 2;
                 let seg = split[2].audio_split(&resampled_data[2], j);
-                let fft_seg = fft[2].fft(seg);
-                fft2midi[2].convert(&mut tracks[2], fft_seg, j);
+                let spec_seg = fft[2].fft(seg);
+                fft2midi[2].convert(&mut tracks[2], spec_seg, j);
             }
 
             let seg = split[3].audio_split(&resampled_data[3], i);
-            let fft_seg = fft[3].fft(seg);
-            fft2midi[3].convert(&mut tracks[3], fft_seg, i);
+            let spec_seg = fft[3].fft(seg);
+            fft2midi[3].convert(&mut tracks[3], spec_seg, i);
 
             pb.inc(1);
         }
