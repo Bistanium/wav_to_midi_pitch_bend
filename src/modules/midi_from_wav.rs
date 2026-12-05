@@ -12,9 +12,9 @@ use super::resampling::resampling_n;
 use super::settings::Settings;
 
 pub struct Track {
-    pub notes_velocity: Vec<f64>,
-    pub start_note: usize,
-    pub end_note: usize,
+    notes_velocity: Vec<f64>,
+    start_note: usize,
+    end_note: usize,
     number_of_tracks: usize,
 }
 
@@ -32,6 +32,18 @@ impl Track {
             end_note,
             number_of_tracks,
         }
+    }
+
+    pub fn get_notes_velocity(&self) -> &[f64] {
+        &self.notes_velocity
+    }
+
+    pub fn set_notes_velocity(&mut self, idx: usize, value: f64) {
+        self.notes_velocity[idx] = value;
+    }
+
+    pub fn get_bounds(&self) -> [usize; 2] {
+        [self.start_note, self.end_note]
     }
 
     pub fn idx(&self, i: usize, j: usize, k: usize) -> usize {
@@ -88,10 +100,11 @@ impl Fft2midi {
         let regions = Regions::new(half_win_size, 0.5, 4.0);
 
         let sec = win_size as f64 / sr as f64;
-        // 開始ビン±6から開始してノート周辺に対応するビンの振幅を拾えるようにする
-        let range_start =
-            (sec * 440.0 * TWELFTH_ROOT_OF_2.powi(start_note as i32 - 69) - 6.0) as usize;
-        let range_end = (sec * 440.0 * TWELFTH_ROOT_OF_2.powi(end_note as i32 - 69) + 6.0) as usize;
+        let start_note = start_note as i32;
+        let end_note = end_note as i32;
+        // ビン±6の余裕を持たせて周辺のビンの振幅を拾えるようにする
+        let range_start = (sec * 440.0 * TWELFTH_ROOT_OF_2.powi(start_note - 69) - 6.0) as usize;
+        let range_end = (sec * 440.0 * TWELFTH_ROOT_OF_2.powi(end_note - 69) + 6.0) as usize;
 
         Self {
             mag: vec![0.0; half_win_size],
@@ -112,6 +125,7 @@ impl Fft2midi {
     fn estimate_frequency(&mut self) {
         // フレーム間隔
         let delta_t = self.hop_size as f64;
+
         // フレーム間の周波数の位相の変化と対応する周波数のビンから計算される位相の変化との差
         let delta_phi = self
             .phase
@@ -119,19 +133,22 @@ impl Fft2midi {
             .zip(self.phase_prev.iter())
             .zip(self.omega.iter())
             .map(|((p, pp), o)| wrap_to_pi(p - pp - o * delta_t));
+
         // omegaを補正して位相の変化がより正確になるようにする
         let true_omega = self
             .omega
             .iter()
             .zip(delta_phi)
             .map(|(o, d)| o + d / delta_t);
+
         // 周波数を得る
         let frequency = true_omega.map(|x| x * self.sr as f64 / (2.0 * PI));
 
         // -inf回避
-        for (t, f) in self.truth_frequency.iter_mut().zip(frequency) {
-            *t = f.max(1.0);
-        }
+        self.truth_frequency
+            .iter_mut()
+            .zip(frequency)
+            .for_each(|(tf, f)| *tf = f.max(1.0));
     }
 
     pub fn convert(&mut self, track: &mut Track, spec: &[Complex<f64>], frame: usize) {
@@ -151,7 +168,7 @@ impl Fft2midi {
         self.estimate_frequency();
 
         // 振幅スペクトルのピークとそれが支配する領域を得る
-        let (regions, peak_indices) = self.regions.divide_into_regions(&self.mag);
+        let (regions, peak_indices) = self.regions.divide(&self.mag);
 
         let (peak_left, peak_right) = filter_range(peak_indices, self.range_start, self.range_end);
         let peak_indices = &peak_indices[peak_left..peak_right];
@@ -161,9 +178,7 @@ impl Fft2midi {
             // ピーク周辺の音はピークのものとみなす
             let regions_left = region[0];
             let regions_right = region[1];
-            let volume = self.mag[regions_left..regions_right]
-                .iter()
-                .fold(0.0, |volume, x| volume + x);
+            let volume = self.mag[regions_left..regions_right].iter().sum::<f64>();
             // 窓サイズによる音量の違いを統一する
             let volume = volume / win_size;
 
@@ -248,7 +263,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
         resampling_n(new_data, sr, &sr_vec)
     };
 
-    // 端数で各配列の長さがずれてもIndexErrorにならないように一番短いものに合わせる
+    // 端数で各データの長さがずれてもIndexErrorにならないように一番短いものに合わせる
     // 共通の*4はオーバーラップによるもの
     let segments_data_range = ((resampled_data[0].len() / window_size[0] - 1) * 4 * rate[0])
         .min((resampled_data[1].len() / window_size[1] - 1) * 4 * rate[1])
@@ -377,5 +392,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
 
     midi.normalize_velocity(&mut tracks, segments_data_range);
 
-    midi.export(output_name);
+    if let Err(e) = midi.export(output_name) {
+        eprintln!("Failed export MIDI : {}", e);
+    }
 }

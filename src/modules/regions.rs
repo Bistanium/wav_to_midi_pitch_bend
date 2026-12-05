@@ -4,8 +4,8 @@ pub struct Regions {
     borders: Vec<usize>,
     regions: Vec<[usize; 2]>,
     peaks: Vec<usize>,
-    none_region: Vec<[usize; 2]>,
-    none_peak: Vec<usize>,
+    none_region: [[usize; 2]; 1],
+    none_peak: [usize; 1],
     n_array: Vec<usize>,
     win_size: usize,
 }
@@ -14,11 +14,11 @@ impl Regions {
     pub fn new(win_size: usize, n_min: f64, n_max: f64) -> Self {
         let n_array = linspace_int(n_min, n_max, win_size);
         Self {
-            borders: vec![0; win_size + 1],
+            borders: Vec::with_capacity(win_size + 1),
             regions: Vec::with_capacity(win_size),
             peaks: Vec::with_capacity(win_size),
-            none_region: vec![[0, 0]],
-            none_peak: vec![0],
+            none_region: [[0, 0]],
+            none_peak: [0],
             n_array,
             win_size,
         }
@@ -43,7 +43,7 @@ impl Regions {
         }
     }
 
-    pub fn divide_into_regions(&mut self, data: &[f64]) -> (&[[usize; 2]], &[usize]) {
+    pub fn divide(&mut self, data: &[f64]) -> (&[[usize; 2]], &[usize]) {
         self.detect_peaks(data);
 
         let num_peaks = self.peaks.len();
@@ -51,23 +51,22 @@ impl Regions {
             return (&self.none_region, &self.none_peak);
         }
 
-        self.borders[0] = 0;
-        self.borders[num_peaks] = self.win_size;
-
-        for i in 0..(num_peaks - 1) {
-            let i1 = self.peaks[i];
-            let i2 = self.peaks[i + 1];
-
+        // ピークが支配する範囲の境界を得る
+        self.borders.clear();
+        self.borders.push(0);
+        self.borders.extend(self.peaks.windows(2).map(|w| {
+            let i1 = w[0];
+            let i2 = w[1];
             // 区間内の最小値のインデックスを得る
-            // 空配列はこない
-            let min_idx = min_index(&data[i1..i2]).unwrap();
-            self.borders[i + 1] = min_idx + i1;
-        }
+            let min_idx = min_index(&data[i1..i2]).unwrap_or(0);
+            min_idx + i1
+        }));
+        self.borders.push(self.win_size);
 
+        // ピークが支配する範囲を得る
         self.regions.clear();
-        for i in 0..num_peaks {
-            self.regions.push([self.borders[i], self.borders[i + 1]]);
-        }
+        self.regions
+            .extend(self.borders.windows(2).map(|w| [w[0], w[1]]));
 
         (&self.regions, &self.peaks)
     }

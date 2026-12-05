@@ -59,11 +59,11 @@ impl AudioSplit {
             return &self.buffer;
         }
 
-        let buffer = &mut self.buffer[..self.win_size];
-        let data = &data[start..end];
-        for ((b, d), w) in buffer.iter_mut().zip(data).zip(self.win.iter()) {
-            *b = d * w;
-        }
+        self.buffer[..self.win_size]
+            .iter_mut()
+            .zip(&data[start..end])
+            .zip(self.win.iter())
+            .for_each(|((b, d), w)| *b = d * w);
 
         &self.buffer
     }

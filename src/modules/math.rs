@@ -21,9 +21,13 @@ pub fn linspace_int(start: f64, end: f64, num: usize) -> Vec<usize> {
 }
 
 pub fn to_mag_phase(spectrum: &[Complex<f64>], mag: &mut [f64], phase: &mut [f64]) {
-    for ((s, m), p) in spectrum.iter().zip(mag.iter_mut()).zip(phase.iter_mut()) {
-        (*m, *p) = Complex::to_polar(*s);
-    }
+    spectrum
+        .iter()
+        .zip(mag.iter_mut())
+        .zip(phase.iter_mut())
+        .for_each(|((s, m), p)| {
+            (*m, *p) = Complex::to_polar(*s);
+        });
 }
 
 pub fn pad(mut data: Vec<f64>, front_amount: i32, back_amount: i32) -> Vec<f64> {

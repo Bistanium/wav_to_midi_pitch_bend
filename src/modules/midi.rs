@@ -7,8 +7,21 @@ use crate::modules::settings::Settings;
 
 use super::midi_from_wav::Track;
 
+enum Message {
+    NoteOn,
+    NoteOff,
+    Pitchwheel,
+}
+
+#[derive(Clone, Copy)]
+enum NoteState {
+    Off,
+    On,
+}
+
 pub struct Midi {
     tracks: Vec<Vec<TrackEvent<'static>>>,
+    note_state: Vec<NoteState>,
     pitch_bend_values: Vec<i16>,
     number_of_tracks: usize,
     time: u32,
@@ -33,15 +46,14 @@ impl Midi {
             kind: TrackEventKind::Meta(MetaMessage::Tempo(u24::new(250_000))),
         });
 
-        let pitch_bend_values = generate_bend_values(number_of_tracks);
-
         // 高域の値を用いて以下の式で計算可能
         // (1920.0 * hop_size as f64 / sr as f64).round() as u32
         let time = 12;
 
         Self {
             tracks,
-            pitch_bend_values,
+            note_state: vec![NoteState::Off; 128 * number_of_tracks],
+            pitch_bend_values: generate_bend_values(number_of_tracks),
             number_of_tracks,
             time,
             normalize: 1.0,
@@ -49,13 +61,13 @@ impl Midi {
         }
     }
 
-    pub fn export(&mut self, name: String) {
+    pub fn export(&mut self, name: String) -> Result<(), std::io::Error> {
         // 最後にnote_offメッセージがない可能性があるため
+        self.next_time();
         for i in 0..self.number_of_tracks {
             let ch: usize = if i < 9 { i } else { i + 1 };
-            self.push("note_off", ch, 0, 0, self.time);
             for j in 1..128 {
-                self.push("note_off", ch, j, 0, 0);
+                self.note_off(ch, j);
             }
         }
         // MIDIトラック終了
@@ -76,10 +88,10 @@ impl Midi {
             tracks: self.tracks.clone(),
         };
 
-        smf.save(name).expect("Failed to export MIDI");
+        smf.save(name)
     }
 
-    fn push(&mut self, message: &str, channel: usize, note: usize, velocity: u32, time: u32) {
+    fn push(&mut self, message: Message, channel: usize, note: usize, velocity: u32, time: u32) {
         // 入力値チェック
         let channel = channel.clamp(0, 15) as u8;
         let note = note.clamp(0, 127) as u8;
@@ -92,7 +104,7 @@ impl Midi {
         let i = i as usize;
 
         let event = match message {
-            "note_on" => TrackEvent {
+            Message::NoteOn => TrackEvent {
                 delta: u28::new(0),
                 kind: TrackEventKind::Midi {
                     channel: u4::new(channel),
@@ -102,7 +114,7 @@ impl Midi {
                     },
                 },
             },
-            "note_off" => TrackEvent {
+            Message::NoteOff => TrackEvent {
                 delta: u28::new(time),
                 kind: TrackEventKind::Midi {
                     channel: u4::new(channel),
@@ -112,7 +124,7 @@ impl Midi {
                     },
                 },
             },
-            "pitchwheel" => TrackEvent {
+            Message::Pitchwheel => TrackEvent {
                 delta: u28::new(0),
                 kind: TrackEventKind::Midi {
                     channel: u4::new(channel),
@@ -121,63 +133,98 @@ impl Midi {
                     },
                 },
             },
-            // messageがプログラム内部で固定のため
-            _ => unreachable!(),
         };
 
         self.tracks[i].push(event);
     }
 
-    fn manage_notes(&mut self, track: &mut Track, frame: usize, push_pb: bool, next_time: bool) {
+    fn pitchbend(&mut self) {
+        if !self.settings.disable_pitch_bend {
+            for i in 0..self.number_of_tracks {
+                let ch: usize = if i < 9 { i } else { i + 1 };
+                self.push(Message::Pitchwheel, ch, 0, 0, 0);
+            }
+        }
+    }
+
+    fn next_time(&mut self) {
+        for i in 0..self.number_of_tracks {
+            let ch: usize = if i < 9 { i } else { i + 1 };
+            // 使わない0番目のノートで時間を進めている
+            self.push(Message::NoteOff, ch, 0, 0, self.time);
+        }
+    }
+
+    pub fn idx(&self, i: usize, j: usize) -> usize {
+        i * 128 + j
+    }
+
+    fn note_on(&mut self, channel: usize, note: usize, velocity: u32) {
+        let idx: usize = self.idx(channel, note);
+        match self.note_state[idx] {
+            NoteState::On => {
+                self.note_off(channel, note);
+            }
+            NoteState::Off => {}
+        }
+
+        self.push(Message::NoteOn, channel, note, velocity, 0);
+        self.note_state[idx] = NoteState::On;
+    }
+
+    fn note_off(&mut self, channel: usize, note: usize) {
+        let idx: usize = self.idx(channel, note);
+        match self.note_state[idx] {
+            NoteState::On => {
+                self.push(Message::NoteOff, channel, note, 0, 0);
+                self.note_state[idx] = NoteState::Off;
+            }
+            NoteState::Off => {}
+        }
+    }
+
+    fn manage_notes(&mut self, track: &mut Track, frame: usize) {
         let min_velocity = self.settings.minimum_velocity as u32;
-        let similar_velocity_threshold = self.settings.similar_velocity_threshold as u32;
-        let disable_pitch_bend = self.settings.disable_pitch_bend;
+        let threshold = self.settings.similar_velocity_threshold as u32;
         let gain = self.settings.gain;
 
-        let start_note = track.start_note;
-        let end_note = track.end_note;
+        let bounds = track.get_bounds();
+        let start_note = bounds[0];
+        let end_note = bounds[1];
 
         for i in 0..self.number_of_tracks {
             let ch: usize = if i < 9 { i } else { i + 1 };
-            if push_pb && !disable_pitch_bend {
-                self.push("pitchwheel", ch, 0, 0, 0);
-            }
             for j in start_note..end_note {
                 let note_idx = j - start_note;
                 let prev_idx = track.idx(frame - 1, i, note_idx);
                 let curr_idx = track.idx(frame, i, note_idx);
 
-                let prev_velocity = track.notes_velocity[prev_idx];
+                let prev_velocity = track.get_notes_velocity()[prev_idx];
                 let prev_velocity = prev_velocity.round() as u32;
 
-                let curr_velocity = (track.notes_velocity[curr_idx] * gain).sqrt() * self.normalize;
+                let curr_velocity = (track.get_notes_velocity()[curr_idx] * gain).sqrt();
+                let curr_velocity = curr_velocity * self.normalize;
                 // 次のフレームで流用するので更新しておく
-                track.notes_velocity[curr_idx] = curr_velocity;
+                track.set_notes_velocity(curr_idx, curr_velocity);
                 let curr_velocity = curr_velocity.round() as u32;
 
                 if prev_velocity <= min_velocity {
                     if min_velocity < curr_velocity {
-                        self.push("note_on", ch, j, curr_velocity, 0);
+                        self.note_on(ch, j, curr_velocity);
                     }
                 } else {
-                    // 差の絶対値がしきい値以下
-                    let is_within_range =
-                        curr_velocity.abs_diff(prev_velocity) <= similar_velocity_threshold;
+                    // 差の絶対値がしきい値以下(velocityの変化が近いかどうか)
+                    let is_within_range = curr_velocity.abs_diff(prev_velocity) <= threshold;
 
                     if is_within_range && min_velocity < curr_velocity {
-                        track.notes_velocity[curr_idx] = track.notes_velocity[prev_idx];
+                        track.set_notes_velocity(curr_idx, track.get_notes_velocity()[prev_idx]);
                     } else {
-                        self.push("note_off", ch, j, 0, 0);
+                        self.note_off(ch, j);
                         if min_velocity < curr_velocity {
-                            self.push("note_on", ch, j, curr_velocity, 0);
+                            self.note_on(ch, j, curr_velocity);
                         }
                     }
                 }
-            }
-
-            // 使わない0番目のノートで時間を進めている
-            if next_time {
-                self.push("note_off", ch, 0, 0, self.time);
             }
         }
     }
@@ -195,25 +242,28 @@ impl Midi {
         // Velocity変化等考慮してMIDIへ書き込む
         for i in 8..segments_data_range {
             if i % 8 == 0 {
+                self.pitchbend();
                 let j = i / 8;
-                self.manage_notes(&mut tracks[0], j, false, false);
+                self.manage_notes(&mut tracks[0], j);
             }
             if i % 4 == 0 {
                 let j = i / 4;
-                self.manage_notes(&mut tracks[1], j, false, false);
+                self.manage_notes(&mut tracks[1], j);
             }
             if i % 2 == 0 {
                 let j = i / 2;
-                self.manage_notes(&mut tracks[2], j, true, false);
+                self.manage_notes(&mut tracks[2], j);
             }
-            self.manage_notes(&mut tracks[3], i, false, true);
+            self.manage_notes(&mut tracks[3], i);
+
+            self.next_time();
         }
     }
 }
 
 fn get_max_velocity(track: &Track) -> f64 {
     track
-        .notes_velocity
+        .get_notes_velocity()
         .iter()
         .copied()
         .max_by(|a, b| a.total_cmp(b))
