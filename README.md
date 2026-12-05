@@ -20,7 +20,7 @@ Convert WAV to MIDI using Fourier transform
 4. Play the generated MIDI file using a lightweight MIDI player.
 
 ## Note
-- Please use the included sine wave soundfont when playing the MIDI file.
+- Please use the included soundfont file, `Sine Wave Soundfont.sf2`, when playing the MIDI file.
 
 ## Optional Settings
 You can adjust the settings in this program to suit your needs.
