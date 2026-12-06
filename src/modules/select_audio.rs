@@ -1,25 +1,38 @@
 use std::path::Path;
 
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches, Parser};
 use rfd::FileDialog;
 
 use crate::modules::settings::Settings;
 
+const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "wav", "mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "aac", "aiff", "aif", "caf", "mkv",
+    "webm",
+];
+
 #[derive(Parser)]
 struct Args {
-    #[arg(short, long, value_name = "PATH", help = "input WAV file path")]
+    #[arg(short, long, value_name = "PATH", help = "Input Audio file path")]
     input: String,
 
-    #[arg(short, long, value_name = "PATH", help = "output MIDI file path")]
+    #[arg(short, long, value_name = "PATH", help = "Output MIDI file path")]
     output: Option<String>,
 }
 
-pub fn select_wav(setting: Settings) -> Result<(String, String), Box<dyn std::error::Error>> {
+pub fn select_audio(setting: Settings) -> Result<(String, String), Box<dyn std::error::Error>> {
     let arg_count = std::env::args_os().len();
-
     let (input_name, output_name) = if arg_count > 1 {
-        // コマンドラインから指定したとき
-        let args = Args::parse();
+        let extensions = SUPPORTED_EXTENSIONS
+            .iter()
+            .map(|ext| format!(".{ext}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+
+        let mut cmd = Args::command();
+        cmd = cmd.after_help(format!("Supported audio formats: {extensions}"));
+
+        let args = Args::from_arg_matches(&cmd.get_matches())?;
+
         let input_name = args.input;
         let output_name = args.output;
 
@@ -27,7 +40,7 @@ pub fn select_wav(setting: Settings) -> Result<(String, String), Box<dyn std::er
     } else {
         // exeをダブルクリックしたとき
         let file = FileDialog::new()
-            .add_filter("WAV audio", &["wav"])
+            .add_filter("Audio files", SUPPORTED_EXTENSIONS)
             .pick_file();
 
         let input_name = match file {
@@ -57,8 +70,11 @@ pub fn select_wav(setting: Settings) -> Result<(String, String), Box<dyn std::er
     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
 
     // 大文字と小文字を区別しない
-    if !ext.eq_ignore_ascii_case("wav") {
-        return Err("WAVファイルを入力してください。".into());
+    if !SUPPORTED_EXTENSIONS
+        .iter()
+        .any(|e| ext.eq_ignore_ascii_case(e))
+    {
+        return Err("対応していない音声ファイル形式です。".into());
     }
 
     // ピッチベンドの有無

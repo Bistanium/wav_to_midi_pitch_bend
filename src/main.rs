@@ -1,8 +1,8 @@
 mod modules;
+use crate::modules::load_audio::load_audio;
 use crate::modules::midi_from_wav::midi_from_wav;
-use crate::modules::select_wav::select_wav;
+use crate::modules::select_audio::select_audio;
 use crate::modules::settings::Settings;
-use crate::modules::wav::load_wav;
 use std::path::Path;
 
 fn get_mono(left: Vec<f64>, right: Option<Vec<f64>>) -> Vec<f64> {
@@ -32,13 +32,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let settings = Settings::load("settings.txt");
 
     // ダイアログ
-    let (input_name, output_name) = select_wav(settings)?;
+    let (input_name, output_name) = select_audio(settings)?;
 
     // 出力ファイル名表示
     show_output_info(&output_name);
 
     // WAV読み込み
-    let (left, right, sample_rate) = load_wav(input_name)?;
+    let (left, right, sample_rate) = load_audio(input_name)?;
     let mono = get_mono(left, right);
 
     // WAVをMIDIに変換して書き出す
