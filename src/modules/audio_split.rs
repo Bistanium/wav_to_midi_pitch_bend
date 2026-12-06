@@ -2,7 +2,7 @@ use super::math::hann_window;
 
 pub struct AudioSplit {
     buffer: Vec<f64>,
-    win: Vec<f64>,
+    window: Vec<f64>,
     win_size: usize,
     hop_size: usize,
     center: usize,
@@ -10,15 +10,12 @@ pub struct AudioSplit {
 
 impl AudioSplit {
     pub fn new(win_size: usize, hop_size: usize, pad_multiple: usize) -> Self {
-        let win = hann_window(win_size);
-
-        let center = win_size / 2;
         Self {
             buffer: vec![0.0; win_size * pad_multiple],
-            win,
+            window: hann_window(win_size),
             win_size,
             hop_size,
-            center,
+            center: win_size / 2,
         }
     }
 
@@ -62,7 +59,7 @@ impl AudioSplit {
         self.buffer[..self.win_size]
             .iter_mut()
             .zip(&data[start..end])
-            .zip(self.win.iter())
+            .zip(self.window.iter())
             .for_each(|((b, d), w)| *b = d * w);
 
         &self.buffer

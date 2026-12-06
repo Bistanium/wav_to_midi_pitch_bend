@@ -86,6 +86,7 @@ impl Fft2midi {
         sr: u32,
         start_note: usize,
         end_note: usize,
+        pad_multiple: usize,
     ) -> Self {
         const TWELFTH_ROOT_OF_2: f64 = 1.059463094359295264561825294946; // 2^(1/12)
 
@@ -96,8 +97,9 @@ impl Fft2midi {
             *o = 2.0 * PI * i as f64 / win_size as f64;
         }
 
-        // 0.5と4.0の結果がよかった
-        let regions = Regions::new(half_win_size, 0.5, 4.0);
+        // この状態のときの結果がよかった
+        let n_max = (2 * pad_multiple) as f64;
+        let regions = Regions::new(half_win_size, 0.5, n_max);
 
         let sec = win_size as f64 / sr as f64;
         let start_note = start_note as i32;
@@ -321,6 +323,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
                 sr_vec[0],
                 start_notes[0],
                 end_notes[0],
+                pad_multiple,
             ),
             Fft2midi::new(
                 pad_window_size[1],
@@ -328,6 +331,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
                 sr_vec[1],
                 start_notes[1],
                 end_notes[1],
+                pad_multiple,
             ),
             Fft2midi::new(
                 pad_window_size[2],
@@ -335,6 +339,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
                 sr_vec[2],
                 start_notes[2],
                 end_notes[2],
+                pad_multiple,
             ),
             Fft2midi::new(
                 pad_window_size[3],
@@ -342,6 +347,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
                 sr_vec[3],
                 start_notes[3],
                 end_notes[3],
+                pad_multiple,
             ),
         ];
 

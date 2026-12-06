@@ -46,6 +46,12 @@ impl Midi {
             kind: TrackEventKind::Meta(MetaMessage::Tempo(u24::new(250_000))),
         });
 
+        // ピッチベンドの代替案
+        // let fine_tuning_values = generate_fine_tuning_values(number_of_tracks);
+        // for i in 0..number_of_tracks {
+        //     tracks[i].extend(master_fine_tuning(i as u8, fine_tuning_values[i]));
+        // }
+
         // 高域の値を用いて以下の式で計算可能
         // (1920.0 * hop_size as f64 / sr as f64).round() as u32
         let time = 12;
@@ -242,6 +248,7 @@ impl Midi {
         // Velocity変化等考慮してMIDIへ書き込む
         for i in 8..segments_data_range {
             if i % 8 == 0 {
+                // master fine tuningを使うと不要になる
                 self.pitchbend();
                 let j = i / 8;
                 self.manage_notes(&mut tracks[0], j);
@@ -274,10 +281,59 @@ fn generate_bend_values(nums: usize) -> Vec<i16> {
     assert!(nums > 0);
 
     let half = nums / 2;
-    let step = 2048.0 / half as f64;
+    let step = 4096.0 / nums as f64;
 
     let positive_values = (0..half).map(|i| (i as f64 * step).round() as i16);
     let negative_values = (0..half).map(|i| (i as f64 * step).round() as i16 - 2048);
 
     positive_values.chain(negative_values).collect()
 }
+
+// ピッチベンドの代替案
+// fn generate_fine_tuning_values(nums: usize) -> Vec<u16> {
+//     assert!(nums > 0);
+
+//     let half = nums / 2;
+//     let step = 8192.0 / nums as f64;
+
+//     let values = (0..half).map(|i| (i as f64 * step).round() as u16 + 8192);
+//     let values2 = (0..half).map(|i| (i as f64 * step).round() as u16 + 4096);
+
+//     values.chain(values2).collect()
+// }
+
+// fn master_fine_tuning(
+//     channel: u8,
+//     value: u16,
+// ) -> Vec<TrackEvent<'static>> {
+//     let cc = |controller: u8, value: u8| {
+//         TrackEvent {
+//             delta: u28::new(0),
+//             kind: TrackEventKind::Midi {
+//                 channel: u4::new(channel),
+//                 message: MidiMessage::Controller {
+//                     controller: u7::new(controller),
+//                     value: u7::new(value),
+//                 },
+//             },
+//         }
+//     };
+
+//     vec![
+//         // RPN MSB = 0
+//         cc(101, 0),
+
+//         // RPN LSB = 1 (Master Fine Tuning)
+//         cc(100, 1),
+
+//         // Data Entry MSB
+//         cc(6, (value >> 7) as u8),
+
+//         // Data Entry LSB
+//         cc(38, (value & 0x7F) as u8),
+
+//         // RPN Null
+//         cc(101, 127),
+//         cc(100, 127),
+//     ]
+// }
