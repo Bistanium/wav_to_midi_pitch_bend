@@ -6,8 +6,7 @@ use rfd::FileDialog;
 use crate::modules::settings::Settings;
 
 const SUPPORTED_EXTENSIONS: &[&str] = &[
-    "wav", "mp3", "flac", "ogg", "oga", "opus", "m4a", "mp4", "aac", "aiff", "aif", "caf", "mkv",
-    "webm",
+    "wav", "mp3", "flac", "ogg", "opus", "m4a", "mp4", "aac", "aiff", "aif", "mkv", "webm",
 ];
 
 #[derive(Parser)]
