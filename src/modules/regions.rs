@@ -54,19 +54,18 @@ impl Regions {
         // ピークが支配する範囲の境界を得る
         self.borders.clear();
         self.borders.push(0);
-        self.borders.extend(self.peaks.windows(2).map(|w| {
-            let i1 = w[0];
-            let i2 = w[1];
-            // 区間内の最小値のインデックスを得る
-            let min_idx = min_index(&data[i1..i2]).unwrap_or(0);
-            min_idx + i1
-        }));
+        self.borders
+            .extend(self.peaks.array_windows::<2>().map(|&[i1, i2]| {
+                // 区間内の最小値のインデックスを得る
+                let min_idx = min_index(&data[i1..i2]).unwrap_or(0);
+                min_idx + i1
+            }));
         self.borders.push(self.win_size);
 
         // ピークが支配する範囲を得る
         self.regions.clear();
         self.regions
-            .extend(self.borders.windows(2).map(|w| [w[0], w[1]]));
+            .extend(self.borders.array_windows::<2>().map(|&[pl, pr]| [pl, pr]));
 
         (&self.regions, &self.peaks)
     }

@@ -176,16 +176,15 @@ impl Fft2midi {
         let peak_indices = &peak_indices[peak_left..peak_right];
         let regions = &regions[peak_left..peak_right];
 
-        for (region, peak_index) in regions.iter().zip(peak_indices) {
+        for (&region, &peak_index) in regions.iter().zip(peak_indices) {
             // ピーク周辺の音はピークのものとみなす
-            let regions_left = region[0];
-            let regions_right = region[1];
-            let volume = self.mag[regions_left..regions_right].iter().sum::<f64>();
+            let [region_left, region_right] = region;
+            let volume = self.mag[region_left..region_right].iter().sum::<f64>();
             // 窓サイズによる音量の違いを統一する
             let volume = volume / win_size;
 
             // ノート番号計算
-            let note = 12.0 * self.truth_frequency[*peak_index].log2() - LOG2_440_TIMES_12_MINUS_69;
+            let note = 12.0 * self.truth_frequency[peak_index].log2() - LOG2_440_TIMES_12_MINUS_69;
             let note = (note * number_of_tracks).round() / number_of_tracks;
 
             // 音が変わったら前の音階のデータをVecに書き込む
