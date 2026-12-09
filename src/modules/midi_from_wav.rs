@@ -264,12 +264,11 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
         resampling_n(new_data, sr, &sr_vec)
     };
 
-    // 端数で各データの長さがずれてもIndexErrorにならないように一番短いものに合わせる
-    // 共通の*4はオーバーラップによるもの
-    let segments_data_range = ((resampled_data[0].len() / window_size[0] - 1) * 4 * rate[0])
-        .min((resampled_data[1].len() / window_size[1] - 1) * 4 * rate[1])
-        .min((resampled_data[2].len() / window_size[2] - 1) * 4 * rate[2])
-        .min((resampled_data[3].len() / window_size[3] - 1) * 4 * rate[3]);
+    // 端数で各データの長さがずれてもエラーにならないように一番短いものに合わせる
+    let segments_data_range = ((resampled_data[0].len() / hop_size[0] - 4) * rate[0])
+        .min((resampled_data[1].len() / hop_size[1] - 4) * rate[1])
+        .min((resampled_data[2].len() / hop_size[2] - 4) * rate[2])
+        .min((resampled_data[3].len() / hop_size[3] - 4) * rate[3]);
 
     let number_of_tracks = settings.number_of_tracks;
     let mut tracks = [
