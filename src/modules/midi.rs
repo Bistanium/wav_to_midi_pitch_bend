@@ -5,6 +5,7 @@ use midly::{
 
 use crate::modules::settings::Settings;
 
+use super::math::get_max_value;
 use super::midi_from_wav::Track;
 
 enum Message {
@@ -269,12 +270,7 @@ impl Midi {
 }
 
 fn get_max_velocity(track: &Track) -> f64 {
-    track
-        .get_notes_velocity()
-        .iter()
-        .copied()
-        .max_by(|a, b| a.total_cmp(b))
-        .unwrap_or(1.0)
+    get_max_value(track.get_notes_velocity())
 }
 
 fn generate_bend_values(nums: usize) -> Vec<i16> {

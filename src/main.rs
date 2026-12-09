@@ -1,16 +1,12 @@
 mod modules;
+
 use crate::modules::load_audio::load_audio;
+use crate::modules::math::{get_mono, normlize};
 use crate::modules::midi_from_wav::midi_from_wav;
 use crate::modules::select_audio::select_audio;
 use crate::modules::settings::Settings;
-use std::path::Path;
 
-fn get_mono(left: Vec<f64>, right: Option<Vec<f64>>) -> Vec<f64> {
-    match right {
-        Some(s) => left.iter().zip(s.iter()).map(|(l, r)| l + r).collect(),
-        None => left,
-    }
-}
+use std::path::Path;
 
 fn show_output_info(output_name: &str) {
     let dir = Path::new(&output_name)
@@ -39,6 +35,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // WAV読み込み
     let (left, right, sample_rate) = load_audio(input_name)?;
+    let (left, right) = normlize(left, right);
     let mono = get_mono(left, right);
 
     // WAVをMIDIに変換して書き出す

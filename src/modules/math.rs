@@ -68,3 +68,36 @@ pub fn filter_range(data: &[usize], start: usize, end: usize) -> (usize, usize) 
 
     (left, right)
 }
+
+pub fn get_max_value(data: &[f64]) -> f64 {
+    data.iter().copied().reduce(f64::max).unwrap_or(1.0)
+}
+
+pub fn get_mono(left: Vec<f64>, right: Option<Vec<f64>>) -> Vec<f64> {
+    match right {
+        Some(s) => left
+            .iter()
+            .zip(s.iter())
+            .map(|(l, r)| l / 2.0 + r / 2.0)
+            .collect(),
+        None => left,
+    }
+}
+
+pub fn normlize(l: Vec<f64>, r: Option<Vec<f64>>) -> (Vec<f64>, Option<Vec<f64>>) {
+    let l_max = get_max_value(&l);
+    let r_max = match &r {
+        Some(v) => get_max_value(v),
+        None => l_max,
+    };
+
+    let amp = l_max.max(r_max) + 1e-6;
+
+    let new_l = l.iter().map(|x| x * amp).collect::<Vec<_>>();
+    let new_r = match r {
+        Some(v) => Some(v.iter().map(|x| x * amp).collect::<Vec<_>>()),
+        None => None,
+    };
+
+    (new_l, new_r)
+}
