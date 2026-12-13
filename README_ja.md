@@ -6,7 +6,7 @@
 	<thead>
     	<tr>
       		<th style="text-align:center"><a href="README.md">English</a></th>
-			    <th style="text-align:center">日本語</th>
+			<th style="text-align:center">日本語</th>
     	</tr>
   	</thead>
 </table>
@@ -15,7 +15,7 @@
 
 ## 使い方
 1. `wav2midi.exe` を実行します。
-2. 変換したいWAVファイルを選択します。
+2. 変換したいオーディオファイルを選択します。
 3. しばらく待ちます。
 4. 生成されたMIDIファイルを軽量なMIDIプレイヤーで再生します。
 
