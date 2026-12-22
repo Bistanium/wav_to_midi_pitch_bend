@@ -1,10 +1,10 @@
 pub mod audio_split;
 pub mod fft;
+pub mod file;
 pub mod load_audio;
 pub mod math;
 pub mod midi;
 pub mod midi_from_wav;
 pub mod regions;
 pub mod resampling;
-pub mod select_audio;
 pub mod settings;

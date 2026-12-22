@@ -1,45 +1,29 @@
 mod modules;
 
+use crate::modules::file::{add_disable_pitch_bend, generate_output_path, select};
 use crate::modules::load_audio::load_audio;
 use crate::modules::math::{get_mono, normlize};
 use crate::modules::midi_from_wav::midi_from_wav;
-use crate::modules::select_audio::select_audio;
 use crate::modules::settings::Settings;
-
-use std::path::Path;
-
-fn show_output_info(output_name: &str) {
-    let dir = Path::new(&output_name)
-        .parent()
-        .and_then(|p| p.to_str())
-        .unwrap_or("ERROR: DIRECTORY");
-    let filename = Path::new(&output_name)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("ERROR: FILE_NAME");
-    if !dir.is_empty() {
-        println!("ディレクトリ: {}", dir);
-    }
-    println!("ファイル名: {}", filename);
-}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 設定ファイル
     let settings = Settings::load("settings.txt");
 
-    // ダイアログ
-    let (input_name, output_name) = select_audio(settings)?;
+    // ファイル選択
+    let (input_path, output_path) = select()?;
+    let base_path = add_disable_pitch_bend(&input_path, settings);
+    let output_path = generate_output_path(&base_path, output_path.as_deref(), "mid")?;
 
-    // 出力ファイル名表示
-    show_output_info(&output_name);
+    println!("Output path: {}", output_path.display());
 
     // WAV読み込み
-    let (left, right, sample_rate) = load_audio(input_name)?;
+    let (left, right, sample_rate) = load_audio(input_path)?;
     let (left, right) = normlize(left, right);
     let mono = get_mono(left, right);
 
     // WAVをMIDIに変換して書き出す
-    midi_from_wav(mono, sample_rate, output_name, settings);
+    midi_from_wav(mono, sample_rate, output_path, settings);
 
     Ok(())
 }
