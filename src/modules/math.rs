@@ -84,20 +84,14 @@ pub fn get_mono(left: Vec<f64>, right: Option<Vec<f64>>) -> Vec<f64> {
     }
 }
 
-pub fn normlize(l: Vec<f64>, r: Option<Vec<f64>>) -> (Vec<f64>, Option<Vec<f64>>) {
-    let l_max = get_max_value(&l);
-    let r_max = match &r {
-        Some(v) => get_max_value(v),
-        None => l_max,
-    };
+pub fn normlize(left: Vec<f64>, right: Option<Vec<f64>>) -> (Vec<f64>, Option<Vec<f64>>) {
+    let l_max = get_max_value(&left);
+    let r_max = right.as_ref().map_or(l_max, |v| get_max_value(v));
 
     let amp = l_max.max(r_max) + 1e-6;
 
-    let new_l = l.iter().map(|x| x * amp).collect::<Vec<_>>();
-    let new_r = match r {
-        Some(v) => Some(v.iter().map(|x| x * amp).collect::<Vec<_>>()),
-        None => None,
-    };
+    let new_l = left.iter().map(|x| x * amp).collect::<Vec<_>>();
+    let new_r = right.map(|v| v.iter().map(|x| x * amp).collect::<Vec<_>>());
 
     (new_l, new_r)
 }
