@@ -2,6 +2,7 @@ use midly::{
     Format, Header, MetaMessage, MidiMessage, PitchBend, Smf, Timing, TrackEvent, TrackEventKind,
     num::{u4, u7, u15, u24, u28},
 };
+use std::path::Path;
 
 use crate::modules::settings::Settings;
 
@@ -68,11 +69,11 @@ impl Midi {
         }
     }
 
-    pub fn export(&mut self, name: String) -> Result<(), std::io::Error> {
+    pub fn export<P: AsRef<Path>>(&mut self, path: P) -> Result<(), std::io::Error> {
         // 最後にnote_offメッセージがない可能性があるため
         self.next_time();
         for i in 0..self.number_of_tracks {
-            let ch: usize = if i < 9 { i } else { i + 1 };
+            let ch = if i < 9 { i } else { i + 1 };
             for j in 1..128 {
                 self.note_off(ch, j);
             }
@@ -95,12 +96,12 @@ impl Midi {
             tracks: self.tracks.clone(),
         };
 
-        smf.save(name)
+        smf.save(path)
     }
 
     fn push(&mut self, message: Message, channel: usize, note: usize, velocity: u32, time: u32) {
         // 入力値チェック
-        let channel = channel.clamp(0, 15) as u8;
+        let channel = channel.clamp(0, 15);
         let note = note.clamp(0, 127) as u8;
         let velocity = velocity.clamp(0, 127) as u8;
         // 2^28-1
@@ -108,7 +109,7 @@ impl Midi {
 
         // channelは10番目のチャンネル回避で10番目以降が+1されているため
         let i = if channel < 9 { channel } else { channel - 1 };
-        let i = i as usize;
+        let channel = channel as u8;
 
         let event = match message {
             Message::NoteOn => TrackEvent {
@@ -145,10 +146,10 @@ impl Midi {
         self.tracks[i].push(event);
     }
 
-    fn pitchbend(&mut self) {
+    fn pitch_bend(&mut self) {
         if !self.settings.disable_pitch_bend {
             for i in 0..self.number_of_tracks {
-                let ch: usize = if i < 9 { i } else { i + 1 };
+                let ch = if i < 9 { i } else { i + 1 };
                 self.push(Message::Pitchwheel, ch, 0, 0, 0);
             }
         }
@@ -156,7 +157,7 @@ impl Midi {
 
     fn next_time(&mut self) {
         for i in 0..self.number_of_tracks {
-            let ch: usize = if i < 9 { i } else { i + 1 };
+            let ch = if i < 9 { i } else { i + 1 };
             // 使わない0番目のノートで時間を進めている
             self.push(Message::NoteOff, ch, 0, 0, self.time);
         }
@@ -167,16 +168,18 @@ impl Midi {
     }
 
     fn note_on(&mut self, channel: usize, note: usize, velocity: u32) {
-        let idx: usize = self.idx(channel, note);
+        let idx = self.idx(channel, note);
         match self.note_state[idx] {
             NoteState::On => {
                 self.note_off(channel, note);
+                self.push(Message::NoteOn, channel, note, velocity, 0);
+                self.note_state[idx] = NoteState::On;
             }
-            NoteState::Off => {}
+            NoteState::Off => {
+                self.push(Message::NoteOn, channel, note, velocity, 0);
+                self.note_state[idx] = NoteState::On;
+            }
         }
-
-        self.push(Message::NoteOn, channel, note, velocity, 0);
-        self.note_state[idx] = NoteState::On;
     }
 
     fn note_off(&mut self, channel: usize, note: usize) {
@@ -195,12 +198,10 @@ impl Midi {
         let threshold = self.settings.similar_velocity_threshold as u32;
         let gain = self.settings.gain;
 
-        let bounds = track.get_bounds();
-        let start_note = bounds[0];
-        let end_note = bounds[1];
+        let [start_note, end_note] = track.get_bounds();
 
         for i in 0..self.number_of_tracks {
-            let ch: usize = if i < 9 { i } else { i + 1 };
+            let ch = if i < 9 { i } else { i + 1 };
             for j in start_note..end_note {
                 let note_idx = j - start_note;
                 let prev_idx = track.idx(frame - 1, i, note_idx);
@@ -250,7 +251,7 @@ impl Midi {
         for i in 8..segments_data_range {
             if i % 8 == 0 {
                 // master fine tuningを使うと不要になる
-                self.pitchbend();
+                self.pitch_bend();
                 let j = i / 8;
                 self.manage_notes(&mut tracks[0], j);
             }
