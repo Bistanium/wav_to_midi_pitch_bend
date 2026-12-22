@@ -2,6 +2,8 @@ use std::f64::consts::PI;
 
 use indicatif::{ProgressBar, ProgressStyle};
 use rustfft::num_complex::Complex;
+use std::io::{self, Write};
+use std::path::Path;
 
 use super::audio_split::AudioSplit;
 use super::fft::Fft;
@@ -204,7 +206,7 @@ impl Fft2midi {
     }
 }
 
-pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Settings) {
+pub fn midi_from_wav<P: AsRef<Path>>(data: Vec<f64>, sr: u32, output_path: P, settings: Settings) {
     // 0: 0.2s, 1: 0.1s, 2: 0.05s, 3: 0.025s
     let window_size = [128, 256, 512, 1024];
     let sr_vec = [640, 2560, 10240, 40960];
@@ -260,9 +262,12 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
         let new_data = pad(data, amount, amount);
 
         // リサンプリング
-        println!("\nResampling in progress");
+        print!("Resampling in progress...");
+        io::stdout().flush().unwrap();
         resampling_n(new_data, sr, &sr_vec)
     };
+    print!("\r\x1b[2K");
+    io::stdout().flush().unwrap();
 
     // 端数で各データの長さがずれてもエラーにならないように一番短いものに合わせる
     let segments_data_range = ((resampled_data[0].len() / hop_size[0] - 4) * rate[0])
@@ -396,7 +401,7 @@ pub fn midi_from_wav(data: Vec<f64>, sr: u32, output_name: String, settings: Set
 
     midi.normalize_velocity(&mut tracks, segments_data_range);
 
-    if let Err(e) = midi.export(output_name) {
+    if let Err(e) = midi.export(output_path) {
         eprintln!("Failed export MIDI : {}", e);
     }
 }
