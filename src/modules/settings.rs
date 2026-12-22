@@ -24,7 +24,7 @@ const DEFAULT_CONFIG: &str = "\
     number_of_tracks = 8
 ";
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Settings {
     pub disable_pitch_bend: bool,
     pub similar_velocity_threshold: u8,
@@ -127,70 +127,49 @@ impl Settings {
                     Ok(v) if check(v, 0, 64) => {
                         settings.similar_velocity_threshold = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "minimum_velocity" => match value.parse::<u8>() {
                     Ok(v) if check(v, 0, 127) => {
                         settings.minimum_velocity = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "gain" => match value.parse::<f64>() {
                     Ok(v) if check(v, 0.0, 2.0) => {
                         settings.gain = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "start_note" => match value.parse::<u8>() {
                     Ok(v) if check(v, 12, 128) => {
                         start_note = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "end_note" => match value.parse::<u8>() {
                     Ok(v) if check(v, 12, 128) => {
                         end_note = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "pad_multiple" => match value.parse::<usize>() {
                     Ok(v) if check(v, 1, 8) => {
                         settings.pad_multiple = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 "number_of_tracks" => match value.parse::<usize>() {
                     Ok(v) if check(v, 2, 14) && is_even(v) => {
                         settings.number_of_tracks = v;
                     }
-                    Ok(_) => {
-                        error(key);
-                    }
-                    Err(_) => error(key),
+                    _ => error(key),
                 },
 
                 _ => eprintln!("{}: 未定義のキーです", key),
